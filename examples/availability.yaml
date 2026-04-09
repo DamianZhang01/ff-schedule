@@ -1,0 +1,62 @@
+# 我的可用时间安排（第十六届北京国际电影节：2026-04-17 ~ 2026-04-26）
+#
+# status 取值：
+#   available             全天可用（默认 09:00-23:00）
+#   partial               部分时间可用，配合 hours 使用
+#   unavailable_unless_p5 本时段不可用，但 P5 必看影片可突破
+#   unavailable           完全不可用（P5 也无法突破）
+#
+# 多时段格式（slots 列表）：
+#   某天可以有多个时段，例如"确定可用+条件豁免"：
+#     - date: "2026-04-24"
+#       slots:
+#         - status: partial
+#           hours: "21:00-24:00"          # 21点后确定有时间
+#         - status: unavailable_unless_p5
+#           hours: "09:00-21:00"          # 全天P5可请假豁免
+
+availability:
+  days:
+    - date: "2026-04-17"   # 周五
+      status: partial
+      hours: "21:00-24:00"
+
+    - date: "2026-04-18"   # 周六
+      status: available
+
+    - date: "2026-04-19"   # 周日
+      status: available
+
+    - date: "2026-04-20"   # 周一
+      status: partial
+      hours: "21:00-24:00"
+
+    - date: "2026-04-21"   # 周二
+      status: partial
+      hours: "21:00-24:00"
+
+    - date: "2026-04-22"   # 周三
+      status: partial
+      hours: "21:00-24:00"
+
+    - date: "2026-04-23"   # 周四
+      status: partial
+      hours: "21:00-24:00"
+
+    - date: "2026-04-24"   # 周五（21点后确定，白天P5可请假）
+      slots:
+        - status: partial
+          hours: "21:00-24:00"            # 确定可用
+        - status: unavailable_unless_p5
+          hours: "14:00-21:00"            # 仅 P5 可突破（可请假）
+
+    - date: "2026-04-25"   # 周六
+      status: available
+
+    - date: "2026-04-26"   # 周日
+      status: available
+
+settings:
+  min_gap_minutes: 10           # 相邻场次最小缓冲（分钟）
+  commute_safe_gap_minutes: 90   # 间隔 >= 此值，不检查通勤直接通过
+  commute_buffer_minutes: 15     # 间隔 - 通勤 >= 此值才可行（宽容阈值）

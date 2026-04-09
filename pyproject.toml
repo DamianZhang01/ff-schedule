@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ff-schedule"
+version = "0.1.0"
+description = "电影节排片优化器 / Film Festival Schedule Optimizer"
+requires-python = ">=3.10"
+dependencies = [
+    "openpyxl>=3.1.0",
+    "pyyaml>=6.0",
+    "pulp>=2.7",
+    "python-dotenv>=1.0.0",
+    "requests>=2.28.0",
+]
+
+[project.optional-dependencies]
+web = ["streamlit>=1.30.0"]
+dev = ["pytest>=7.0", "pytest-cov"]
+
+[project.scripts]
+ff-schedule = "ff_schedule.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ff_schedule"]
+
+[dependency-groups]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov",
+]

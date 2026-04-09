@@ -1,0 +1,45 @@
+# 严格模式：工作日只有晚上，P5没有豁免权
+# 周五4.24白天不再P5豁免，统一为partial晚上
+
+availability:
+  days:
+    - date: "2026-04-17"   # 周五
+      status: partial
+      hours: "21:00-24:00"
+
+    - date: "2026-04-18"   # 周六
+      status: available
+
+    - date: "2026-04-19"   # 周日
+      status: available
+
+    - date: "2026-04-20"   # 周一
+      status: partial
+      hours: "21:00-24:00"
+
+    - date: "2026-04-21"   # 周二
+      status: partial
+      hours: "21:00-24:00"
+
+    - date: "2026-04-22"   # 周三
+      status: partial
+      hours: "21:00-24:00"
+
+    - date: "2026-04-23"   # 周四
+      status: partial
+      hours: "21:00-24:00"
+
+    - date: "2026-04-24"   # 周五（只有晚上，不请假）
+      status: partial
+      hours: "21:00-24:00"
+
+    - date: "2026-04-25"   # 周六
+      status: available
+
+    - date: "2026-04-26"   # 周日
+      status: available
+
+settings:
+  min_gap_minutes: 10
+  commute_safe_gap_minutes: 90
+  commute_buffer_minutes: 15

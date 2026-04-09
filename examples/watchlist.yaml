@@ -1,0 +1,22 @@
+# 我的观影片单
+# priority: 1=随缘, 2=想看, 3=比较想看, 4=很想看, 5=必看（可突破不可用时间）
+
+watchlist:
+  - title: "都灵之马"
+    priority: 5
+    notes: "贝拉·塔尔，必看"
+
+  - title: "撒旦探戈"
+    priority: 5
+    notes: "7小时+，需要安排整天"
+
+  - title: "绝美之城"
+    priority: 4
+
+  - title: "机器人总动员"
+    priority: 3
+    preferred_cinemas:
+      - "英皇电影城（英皇集团中心IMAX店）"
+
+  - title: "来自伦敦的男人"
+    priority: 2

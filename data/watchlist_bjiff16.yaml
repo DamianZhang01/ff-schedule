@@ -1,0 +1,132 @@
+# 第十六届北京国际电影节 个人片单
+# 优先级说明: P1=有空就看 P2=想看 P3=比较想看 P4=很想看 P5=必看
+# 数据来源: Douban 'bjiff_16th' 片单 (my_comment 字段)
+# 生成时间: 2026-04-08
+
+watchlist:
+  # === 已在 BJIFF 排片表中找到的影片 ===
+  - title: "卡斯帕尔·豪泽尔之谜"
+    priority: 5
+  - title: "史楚锡流浪记"
+    priority: 5
+  - title: "合法副本"
+    priority: 5
+  - title: "心火"
+    priority: 5
+  - title: "沉默与黑暗的世界"
+    priority: 5
+  - title: "电影梦+赫尔佐格吃他的鞋 4K"
+    priority: 5
+  - title: "艾德·伍德"
+    priority: 5
+  - title: "血色将至"
+    priority: 5
+  - title: "象人 4K"
+    priority: 5
+  - title: "陆上行舟"
+    priority: 5
+  - title: "飞越疯人院 4K"
+    priority: 5
+  - title: "魔幻迷宫 4K"
+    priority: 5
+  - title: "1915年的卡蜜儿"
+    priority: 4
+  - title: "上帝创造女人 4K"
+    priority: 4
+  - title: "与马克·布朗的七次散步"
+    priority: 4
+  - title: "僵尸新娘 4K"
+    priority: 4
+  - title: "冰风暴"
+    priority: 4
+  - title: "剪刀手爱德华 4K"
+    priority: 4
+  - title: "如果有腿，我会踢你 4K"
+    priority: 4
+  - title: "恩典 4K"
+    priority: 4
+  - title: "断头谷 4K"
+    priority: 4
+  - title: "木兰花"
+    priority: 4
+  - title: "杜塞"
+    priority: 4
+  - title: "沃伊采克"
+    priority: 4
+  - title: "私恋失调"
+    priority: 4
+  - title: "罗斯 4K"
+    priority: 4
+  - title: "英国病人"
+    priority: 4
+  - title: "董夫人 4K"
+    priority: 4
+  - title: "诅咒 4K"
+    priority: 4
+  - title: "诺斯费拉图：夜晚的幽灵 4K"
+    priority: 4
+  - title: "锡尔斯玛利亚"
+    priority: 4
+  - title: "坏血 4K"
+    priority: 3
+  - title: "小岛惊魂 4K"
+    priority: 3
+  - title: "撒旦探戈 4K"
+    priority: 3
+  - title: "旅行 4K"
+    priority: 3
+  - title: "最后的KPI"
+    priority: 3
+  - title: "来自伦敦的男人"
+    priority: 3
+  - title: "理发师陶德"
+    priority: 3
+  - title: "眼镜蛇"
+    priority: 3
+  - title: "红气球之旅"
+    priority: 3
+  - title: "罪人 IMAX LaserSq"
+    priority: 3
+  - title: "落叶球"
+    priority: 3
+  - title: "虎豹小霸王"
+    priority: 3
+  - title: "阳光小美女"
+    priority: 3
+  - title: "阿基尔，上帝的愤怒 4K"
+    priority: 3
+  - title: "阿波罗13号 IMAX"
+    priority: 3
+  - title: "查理和巧克力工厂"
+    priority: 2
+  - title: "穿普拉达的女王"
+    priority: 2
+  - title: "魅影缝匠 4K"
+    priority: 2
+  - title: "毕正明的证明（露天专场）"
+    priority: 1
+  - title: "甘草披萨 4K"
+    priority: 1
+
+  # === 未在排片表中找到（可能未入选本届BJIFF）===
+  - title: "天生杀人狂"
+    priority: 5
+    notes: "未在排片表中找到"
+  - title: "生命的讯息"
+    priority: 5
+    notes: "未在排片表中找到"
+  - title: "莉莉玛莲"
+    priority: 5
+    notes: "未在排片表中找到"
+  - title: "小丑回魂"
+    priority: 3
+    notes: "未在排片表中找到"
+  - title: "脸庞，村庄"
+    priority: 3
+    notes: "未在排片表中找到"
+  - title: "当哈利遇到莎莉"
+    priority: 2
+    notes: "未在排片表中找到"
+  - title: "死亡诗社"
+    priority: 2
+    notes: "未在排片表中找到"
