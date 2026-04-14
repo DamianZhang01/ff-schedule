@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Optional, Union
 import yaml
 from .models import (
-    DayStatus, Film, Priority, TimeSlot, UserPreferences, WatchlistEntry
+    DayStatus, Film, Priority, TimeSlot, TransportMode, UserPreferences, WatchlistEntry
 )
 
 
@@ -20,13 +20,14 @@ def load_preferences(
     """从 YAML/JSON 文件加载用户偏好，并将片单与实际影片匹配。
 
     match_json_path: 可选的豆瓣匹配 JSON（如 bjiff_16th_match.json），
-                     其中 mapping[douban_title].schedule_title 用于精确匹配，
-                     优先级来自 want_index 字段。
+                     其中 mapping[douban_title].schedule_title 用于精确匹配。
+                     优先级以 watchlist YAML 为准，match_json 的 want_index 仅作回退。
     """
+    # 始终从 YAML 加载片单（标题+优先级为准）
+    watchlist = _load_watchlist(watchlist_path, films)
+    # 如果有 match_json，用其 schedule_title 修补未匹配的条目
     if match_json_path and Path(match_json_path).exists():
-        watchlist = _load_watchlist_from_match_json(match_json_path, films)
-    else:
-        watchlist = _load_watchlist(watchlist_path, films)
+        watchlist = _enhance_with_match_json(watchlist, match_json_path, films)
     availability, settings = _load_availability(availability_path)
     return UserPreferences(
         watchlist=watchlist,
@@ -75,16 +76,19 @@ def _load_availability(path: Union[str, Path]) -> tuple[list[TimeSlot], dict]:
     slots: list[TimeSlot] = []
     settings_raw = data.get("settings", {})
 
+    # workday_default: 工作日通勤默认配置（commute_partial 可继承）
+    workday_default = data.get("availability", {}).get("workday_default", {})
+
     for day_cfg in data.get("availability", {}).get("days", []):
         d = date.fromisoformat(str(day_cfg["date"]))
 
         # 支持多时段格式：slots: [{status, hours}, ...]
         if "slots" in day_cfg:
             for slot_cfg in day_cfg["slots"]:
-                _parse_slot_cfg(d, slot_cfg, slots)
+                _parse_slot_cfg(d, slot_cfg, slots, workday_default)
         else:
             # 兼容旧格式：单时段
-            _parse_slot_cfg(d, day_cfg, slots)
+            _parse_slot_cfg(d, day_cfg, slots, workday_default)
 
     settings = {
         "min_gap_minutes": int(settings_raw.get("min_gap_minutes", 15)),
@@ -97,7 +101,10 @@ def _load_availability(path: Union[str, Path]) -> tuple[list[TimeSlot], dict]:
     return slots, settings
 
 
-def _parse_slot_cfg(d: "date", cfg: dict, slots: "list[TimeSlot]") -> None:
+def _parse_slot_cfg(
+    d: "date", cfg: dict, slots: "list[TimeSlot]",
+    workday_default: dict | None = None,
+) -> None:
     """解析单个时段配置并追加到 slots 列表"""
     status = cfg.get("status", DayStatus.UNAVAILABLE)
     hours_str = cfg.get("hours", "")
@@ -119,6 +126,28 @@ def _parse_slot_cfg(d: "date", cfg: dict, slots: "list[TimeSlot]") -> None:
             end=datetime.combine(d, end_t),
             status=status,
             override_for_p5=False,
+        ))
+    elif status == DayStatus.COMMUTE_PARTIAL:
+        # 从当天配置或 workday_default 继承出发地和出发时间
+        wd = workday_default or {}
+        depart_from = cfg.get("depart_from") or wd.get("depart_from", "")
+        depart_time_str = cfg.get("depart_time") or wd.get("depart_time", "18:00")
+        end_time_str = cfg.get("end_time") or wd.get("end_time", "24:00")
+        depart_t = _t(depart_time_str)
+        end_t = _t(end_time_str)
+        # transport_modes: 支持列表或单个字符串，兼容 transport_mode 单数写法
+        modes_raw = (cfg.get("transport_modes") or cfg.get("transport_mode")
+                     or wd.get("transport_modes") or wd.get("transport_mode") or "transit")
+        transport_modes = TransportMode.parse_modes(modes_raw)
+        slots.append(TimeSlot(
+            date=d,
+            start=datetime.combine(d, depart_t),
+            end=datetime.combine(d, end_t),
+            status=status,
+            override_for_p5=False,
+            depart_from=depart_from,
+            depart_time=depart_t,
+            transport_modes=transport_modes,
         ))
     elif status == DayStatus.UNAVAILABLE_UNLESS_P5:
         if hours_str:
@@ -187,46 +216,54 @@ def _match_film(title: str, films: list[Film]) -> Film | None:
     return None
 
 
-def _load_watchlist_from_match_json(
+def _enhance_with_match_json(
+    watchlist: list[WatchlistEntry],
     json_path: Union[str, Path],
     films: list[Film],
 ) -> list[WatchlistEntry]:
-    """从豆瓣匹配 JSON 加载片单，用 schedule_title 精确匹配排片表。"""
+    """用 match.json 的 schedule_title 修补 YAML 片单中未匹配的条目。
+
+    YAML 中的优先级保持不变，仅利用 match.json 提供的标题映射。
+    """
     data = _load_file(json_path)
     mapping = data.get("mapping", {})
-    entries = []
-    unmatched = []
 
+    # 建立映射：豆瓣标题 / 排片表标题 -> schedule_title
+    title_to_schedule: dict[str, str] = {}
     for douban_title, info in mapping.items():
-        schedule_title = info.get("schedule_title", "").strip()
-        priority_val = info.get("want_index", 3)
-        priority = Priority.from_value(priority_val)
-        notes = info.get("notes", "")
+        st = info.get("schedule_title", "").strip()
+        if st:
+            title_to_schedule[douban_title] = st
+            title_to_schedule[st] = st
+            # 也加规范化版本
+            title_to_schedule[_normalize_for_match(douban_title)] = st
+            title_to_schedule[_normalize_for_match(st)] = st
 
-        # 优先用 schedule_title 精确匹配
-        matched = _match_film(schedule_title, films) if schedule_title else None
-        # 回退到豆瓣原始标题
-        if matched is None:
-            matched = _match_film(douban_title, films)
-        if matched is None:
-            unmatched.append(f"{douban_title}（排片表标题: {schedule_title}）")
+    fixed = 0
+    for entry in watchlist:
+        if entry.matched_film is not None:
+            continue
+        # 尝试用 match.json 找到正确的排片表标题
+        schedule_title = (
+            title_to_schedule.get(entry.film_title)
+            or title_to_schedule.get(_normalize_for_match(entry.film_title))
+        )
+        if schedule_title:
+            matched = _match_film(schedule_title, films)
+            if matched:
+                entry.matched_film = matched
+                entry.film_title = schedule_title
+                fixed += 1
 
-        entries.append(WatchlistEntry(
-            film_title=schedule_title or douban_title,
-            priority=priority,
-            notes=notes,
-            matched_film=matched,
-        ))
-
-    if unmatched:
-        print(f"⚠️  以下影片未能匹配：{', '.join(unmatched)}")
+    if fixed:
+        print(f"🔗 通过匹配 JSON 修补了 {fixed} 部影片的标题映射")
 
     not_in_schedule = data.get("not_in_schedule", [])
     if not_in_schedule:
         titles = [x.get("douban_title", "") for x in not_in_schedule]
         print(f"ℹ️  以下影片不在排片表中，已跳过：{', '.join(titles)}")
 
-    return entries
+    return watchlist
 
 
 def _load_file(path: Union[str, Path]) -> dict:

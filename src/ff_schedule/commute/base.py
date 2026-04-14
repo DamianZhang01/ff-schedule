@@ -4,7 +4,7 @@ from typing import Optional
 
 class BaseCommuteProvider(ABC):
     @abstractmethod
-    def get_commute_minutes(self, from_cinema: str, to_cinema: str) -> Optional[int]:
+    def get_commute_minutes(self, from_cinema: str, to_cinema: str, transport_mode: str = "transit") -> Optional[int]:
         """返回通勤时间（分钟），None 表示未知"""
 
     def is_feasible(

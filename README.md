@@ -13,10 +13,9 @@
 - [安装](#安装)
 - [数据准备](#数据准备)
   - [排片表 Excel](#1-排片表-excel)
-  - [片单 watchlist.yaml](#2-片单-watchlistyaml)
-  - [可用时间 availability.yaml](#3-可用时间-availabilityyaml)
-  - [豆瓣匹配 match.json（可选）](#4-豆瓣匹配-matchjson可选)
-  - [通勤数据（可选）](#5-通勤数据可选)
+  - [配置文件 YAML](#2-配置文件-yaml)
+  - [豆瓣匹配 match.json（可选）](#3-豆瓣匹配-matchjson可选)
+  - [通勤数据（可选）](#4-通勤数据可选)
 - [使用方法](#使用方法)
   - [查看影片列表](#查看影片列表)
   - [查看影院列表](#查看影院列表)
@@ -36,6 +35,7 @@
 - **优先级系统** — P1（随缘）到 P5（必看），P5 可突破工作日限制
 - **多方案生成** — 最大覆盖 / 优先级优先 / 周末优先 / 省钱 / 映后活动，5 种策略一键对比
 - **通勤安全** — 高德地图 API 查询真实通勤时间（晚高峰），确保跨影院转场可行
+- **通勤动态可用** — `commute_partial` 模式：指定出发地和出发时间，自动计算哪些场次赶得上
 - **多时段可用性** — 同一天可配置多个时段（如白天 P5 可请假、晚上确定可用）
 - **多格式输出** — 简明文本 / Markdown 报告 / iCal 日历文件，直接导入手机日历
 
@@ -50,9 +50,16 @@ git clone <repo-url> && cd ff-schedule
 # 2. 安装依赖（使用 uv）
 uv sync
 
-# 3. 运行优化（使用已有数据）
-uv run python run_optimize.py
+# 3. 复制示例配置并根据自己情况修改
+cp config.yaml.example my_config.yaml
+
+# 4. 运行优化
+uv run ff-schedule optimize \
+  --watchlist my_config.yaml \
+  --availability my_config.yaml
 ```
+
+> **提示**：片单和可用时间可以写在同一个 YAML 文件里，也可以拆成两个文件分别传入。完整配置格式见 [`config.yaml.example`](config.yaml.example)。
 
 输出文件在 `output/` 目录：
 - `schedule.txt` — 简明文本方案
@@ -116,100 +123,56 @@ pip install -e .
 | 票价(元) | 数字 |
 | 活动信息 | 映后交流等 |
 
-### 2. 片单 watchlist.yaml
+### 2. 配置文件 YAML
 
-定义你想看的影片及优先级。
+项目提供了完整的示例配置文件 **[`config.yaml.example`](config.yaml.example)**，包含片单、可用时间、通勤配置、全局设置等所有字段的详细注释说明。
 
-```yaml
-watchlist:
-  - title: "飞越疯人院 4K"
-    priority: 5              # P5=必看，可突破工作日限制
-    notes: "经典，必看大银幕"
-
-  - title: "绝美之城"
-    priority: 4              # P4=很想看
-
-  - title: "机器人总动员"
-    priority: 3              # P3=比较想看
-    preferred_cinemas:       # 可选：偏好影院
-      - "英皇电影城（英皇集团中心IMAX店）"
-
-  - title: "来自伦敦的男人"
-    priority: 2              # P2=想看
-
-  - title: "甘草披萨 4K"
-    priority: 1              # P1=随缘
+```bash
+cp config.yaml.example my_config.yaml
+# 然后根据自己的情况编辑
 ```
 
-**优先级说明**：
+YAML 配置由三个顶层部分组成：
 
-| 等级 | 含义 | ILP 权重 |
-|------|------|----------|
-| P5 | 必看（可突破不可用时段） | 200 |
-| P4 | 很想看 | 100 |
-| P3 | 比较想看 | 50 |
-| P2 | 想看 | 25 |
-| P1 | 随缘 | 10 |
+| 部分 | 说明 |
+|------|------|
+| `watchlist` | 你想看的影片列表及优先级 |
+| `availability` | 每天的可用时段和通勤配置 |
+| `settings` | 全局参数调优（间隔阈值、预算等） |
 
-**影片名匹配规则**（按优先级）：
+> 片单和可用时间可以写在同一个文件里，也可以拆成两个文件分别用 `--watchlist` 和 `--availability` 传入。
+
+#### 优先级说明
+
+| 等级 | 含义 | ILP 权重 | 说明 |
+|------|------|----------|------|
+| P5 | 必看 | 300 | 可突破 `unavailable_unless_p5` 时段 |
+| P4 | 很想看 | 100 | — |
+| P3 | 比较想看 | 50 | 默认优先级 |
+| P2 | 想看 | 25 | — |
+| P1 | 随缘 | 10 | — |
+
+#### 可用状态说明
+
+| 状态 | 含义 | P1-P4 | P5 |
+|------|------|-------|-----|
+| `available` | 全天可用（默认 09:00-23:00） | 可排 | 可排 |
+| `partial` | 指定时段可用 | 时段内可排 | 时段内可排 |
+| `commute_partial` | 通勤动态计算 | 根据通勤时间判断 | 根据通勤时间判断 |
+| `unavailable_unless_p5` | 默认不可用 | 不排 | 可排（标记为 P5 豁免） |
+| `unavailable` | 完全不可用 | 不排 | 不排 |
+
+未列出的日期视为 `unavailable`。
+
+#### 影片名匹配规则（按优先级）
+
 1. 精确匹配 `title_cn` 或 `title_en`
 2. 归一化匹配（全角→半角，去空格标点）
 3. 子串匹配（"撒旦探戈" 可匹配 "撒旦探戈 4K"）
 
 可使用 `list-films` 命令查看排片表中的准确片名。
 
-### 3. 可用时间 availability.yaml
-
-定义每天的可用状态和时段。
-
-```yaml
-availability:
-  days:
-    # 周末：全天可用（默认 09:00-23:00）
-    - date: "2026-04-18"
-      status: available
-
-    # 工作日晚上：只有晚上有空
-    - date: "2026-04-17"
-      status: partial
-      hours: "21:00-24:00"
-
-    # 工作日：只有P5才值得请假
-    - date: "2026-04-20"
-      status: unavailable_unless_p5
-      hours: "18:00-23:00"
-
-    # 完全不可用（P5也不行）
-    - date: "2026-04-22"
-      status: unavailable
-
-    # 多时段：同一天不同时段不同状态
-    - date: "2026-04-24"
-      slots:
-        - status: partial
-          hours: "21:00-24:00"           # 晚上确定可用
-        - status: unavailable_unless_p5
-          hours: "14:00-21:00"           # 下午只有P5才请假
-
-settings:
-  min_gap_minutes: 10              # 同影院连场最小缓冲（分钟）
-  commute_safe_gap_minutes: 90     # 间隔>=此值，跳过通勤检查
-  commute_buffer_minutes: 15       # 间隔-通勤>=此值才可行
-  # max_budget: 3000               # 可选：总预算上限
-```
-
-**状态说明**：
-
-| 状态 | 含义 | P1-P4 | P5 |
-|------|------|-------|-----|
-| `available` | 全天可用 | 可排 | 可排 |
-| `partial` | 指定时段可用 | 时段内可排 | 时段内可排 |
-| `unavailable_unless_p5` | 默认不可用 | 不排 | 可排（标记为P5豁免） |
-| `unavailable` | 完全不可用 | 不排 | 不排 |
-
-未列出的日期视为 `unavailable`。
-
-### 4. 豆瓣匹配 match.json（可选）
+### 3. 豆瓣匹配 match.json（可选）
 
 如果你的片单来自豆瓣片单，可以生成一个匹配 JSON 文件，将豆瓣片名精确映射到排片表片名。
 
@@ -236,13 +199,13 @@ settings:
 
 使用方式：通过 `--match-json` 参数指定，会优先使用 `schedule_title` 进行匹配，准确率更高。
 
-### 5. 通勤数据（可选）
+### 4. 通勤数据（可选）
 
 通勤数据决定跨影院转场是否可行。有三种模式：
 
 #### 模式 1：高德地图 API（推荐）
 
-自动查询真实公共交通时间，使用周五 18:30 晚高峰数据，结果最保守。结果会缓存到 `~/.amap_cache.json`。
+自动查询真实公共交通时间，使用周五 18:30 晚高峰数据，结果最保守。
 
 ```bash
 # 通过环境变量
@@ -311,8 +274,8 @@ uv run ff-schedule list-cinemas
 
 ```bash
 uv run ff-schedule optimize \
-  --watchlist data/watchlist_bjiff16.yaml \
-  --availability examples/availability.yaml \
+  --watchlist my_config.yaml \
+  --availability my_config.yaml \
   --match-json data/bjiff_16th_match.json \
   --plans 5 \
   --output all \
@@ -333,6 +296,7 @@ uv run ff-schedule optimize \
 | `--output FORMAT` | 否 | all | `text` / `markdown` / `ical` / `all` |
 | `--output-dir DIR` | 否 | output | 输出目录 |
 | `--solver SOLVER` | 否 | ilp | `ilp`（精确）/ `greedy`（快速） |
+| `--cinema-max NAME:N` | 否 | — | 限制单个影院的选中场次数（可重复使用） |
 
 ### 快捷运行脚本
 
@@ -342,33 +306,87 @@ uv run ff-schedule optimize \
 uv run python run_optimize.py
 ```
 
-等价于：
-
-```bash
-uv run ff-schedule optimize \
-  --data "data/第十六届北京国际电影节"北京展映"排片表.xlsx" \
-  --watchlist data/watchlist_bjiff16.yaml \
-  --match-json data/bjiff_16th_match.json \
-  --availability examples/availability.yaml \
-  --plans 5 --output all --output-dir output
-```
-
 ---
 
 ## 输出说明
 
 ### schedule.txt — 简明文本
 
-按日期分组，每场列出时间、影片、影院、影厅、票价、优先级。末尾附方案对比表。
+按日期分组，每场列出时间、影片、影院、影厅、票价、优先级，包含通勤信息和方案对比表。以下是真实输出节选：
 
 ```
+============================================================
+  方案A：最大覆盖
+  覆盖最多不同影片，兼顾优先级
+  覆盖: 25部  P5: 14/15  花费: ¥1970
+============================================================
+
+▶ 04月17日 周五
+  ──────────────────────────────────────────────────
+     🏢 出发: 利星行中心F座 → 深影国际影城（学院南路店CGS中国巨幕店）
+        通勤: 打车31min ✓ / 骑行55min / 公交地铁67min / 步行175min
+        出发后 55min 开场  剩余 24min (可行)
+  - - - - - - - - - - - - - - - - - - - - - - - - -
+  20:40–22:29  卡斯帕尔·豪泽尔之谜
+           📍 深影国际影城（学院南路店CGS中国巨幕店） 1号CGS中国巨幕厅  💴 ¥80  P5
+
+
 ▶ 04月18日 周六
   ──────────────────────────────────────────────────
   12:00–13:48  史楚锡流浪记
-           📍 深影国际影城（学院南路店） 1号CGS中国巨幕厅  💴 ¥80  P5
+           📍 深影国际影城（学院南路店CGS中国巨幕店） 1号CGS中国巨幕厅  💴 ¥80  P5
+     🔄 同影院转场  间隔 42min
+  - - - - - - - - - - - - - - - - - - - - - - - - -
   14:30–15:50  沃伊采克
-           📍 深影国际影城（学院南路店） 1号CGS中国巨幕厅  💴 ¥70  P4
+           📍 深影国际影城（学院南路店CGS中国巨幕店） 1号CGS中国巨幕厅  💴 ¥70  P4
+     🔄 同影院转场  间隔 30min
+  - - - - - - - - - - - - - - - - - - - - - - - - -
+  16:20–18:07  诺斯费拉图:夜晚的幽灵 4K
+           📍 深影国际影城（学院南路店CGS中国巨幕店） 1号CGS中国巨幕厅  💴 ¥80  P4
+     🔄 同影院转场  间隔 33min
+  - - - - - - - - - - - - - - - - - - - - - - - - -
+  18:40–20:30  眼镜蛇
+           📍 深影国际影城（学院南路店CGS中国巨幕店） 1号CGS中国巨幕厅  💴 ¥70  P3
+     🔄 同影院转场  间隔 30min
+  - - - - - - - - - - - - - - - - - - - - - - - - -
+  21:00–22:24  心火
+           📍 深影国际影城（学院南路店CGS中国巨幕店） 1号CGS中国巨幕厅  💴 ¥80  P5
+
+
+▶ 04月19日 周日
+  ──────────────────────────────────────────────────
+  09:50–12:27  陆上行舟
+           📍 中国电影资料馆艺术影院 1号厅  💴 ¥80  P5
+     🔄 同影院转场  间隔 33min
+  - - - - - - - - - - - - - - - - - - - - - - - - -
+  13:00–14:56  电影梦+赫尔佐格吃他的鞋 4K
+           📍 中国电影资料馆艺术影院 1号厅  💴 ¥80  P5
+     🚗 转场: 中国电影资料馆艺术影院 → 北京万达影城（东坝万达广场激光IMAX店）
+        通勤: 打车59min ✓ / 骑行75min / 公交地铁99min / 步行226min
+        间隔 124min  剩余 65min (充裕)
+  - - - - - - - - - - - - - - - - - - - - - - - - -
+  17:00–18:44  与马克·布朗的七次散步
+           📍 北京万达影城（东坝万达广场激光IMAX店） 6号-4K激光厅  💴 ¥70  P4
+     ...
+
+  ❗ 未覆盖的P5必看片: 莉莉·玛莲 4K
+  未能安排: 恩典 4K, 撒旦探戈 4K, 剪刀手爱德华 4K, ...
+
+============================================================
+  方案对比
+============================================================
+  方案             影片数     P5覆盖       花费    警告
+  ────────────────────────────────────────────────
+  方案A             25    14/15    ¥1970     0
+  方案B             23    15/15    ¥1830     0
+  方案C             21    14/15    ¥1660     0
 ```
+
+输出亮点：
+- **🏢 通勤出发信息**：`commute_partial` 工作日自动显示从出发地到影院的多种交通方式通勤时间
+- **🔄 同影院转场**：标注间隔时间，确认无需换场
+- **🚗 跨影院转场**：显示多种交通方式的通勤时间，标记最快方式
+- **方案对比表**：一目了然对比各方案的覆盖数、P5 完成率、花费
 
 ### schedule.md — Markdown 报告
 
@@ -418,7 +436,7 @@ uv run ff-schedule optimize --amap-key 你的Key ...
 ### 注意事项
 
 - 查询使用 **周五 18:30 晚高峰** 时间，确保通勤估算最保守
-- 结果缓存到 `~/.amap_cache.json`，相同影院对不会重复请求
+- 结果会缓存，相同影院对不会重复请求
 - 每次 API 调用间隔 0.2 秒，避免触发限流
 - **如果使用代理/VPN**，可能导致超时，运行前执行：
   ```bash
@@ -476,15 +494,13 @@ uv run ff-schedule optimize --amap-key 你的Key ...
 
 ```
 ff-schedule/
+├── config.yaml.example              # ⭐ 完整配置示例（片单+可用时间+设置）
 ├── data/
 │   ├── *.xlsx                        # 排片表 Excel
-│   ├── watchlist_bjiff16.yaml        # 个人片单
 │   └── bjiff_16th_match.json         # 豆瓣匹配映射
 ├── examples/
-│   ├── watchlist.yaml                # 片单示例
-│   ├── availability.yaml             # 可用时间示例
 │   └── commute_times.csv             # 通勤 CSV 示例
-├── output/                           # 生成的方案文件
+├── output/                           # 生成的方案文件（gitignored）
 ├── src/ff_schedule/
 │   ├── models.py                     # 数据模型（Film, Screening, Priority...）
 │   ├── preferences.py                # 加载片单 + 可用时间 + 影片匹配
@@ -532,7 +548,6 @@ uv run python run_optimize.py
 
 **排查**：
 ```bash
-# 查看排片表中的准确片名
 uv run ff-schedule list-films --search "关键词"
 ```
 
@@ -556,10 +571,16 @@ uv run ff-schedule optimize --solver greedy ...
 
 ### 如何修改通勤安全阈值
 
-编辑 `availability.yaml` 中的 `settings`：
+编辑配置 YAML 中的 `settings`：
 
 ```yaml
 settings:
   commute_safe_gap_minutes: 120   # 改为 2 小时
   commute_buffer_minutes: 20      # 改为 20 分钟余量
 ```
+
+---
+
+## License
+
+MIT

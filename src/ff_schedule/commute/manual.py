@@ -29,7 +29,7 @@ class ManualCommuteProvider(BaseCommuteProvider):
                     except ValueError:
                         pass
 
-    def get_commute_minutes(self, from_cinema: str, to_cinema: str) -> Optional[int]:
+    def get_commute_minutes(self, from_cinema: str, to_cinema: str, transport_mode: str = "transit") -> Optional[int]:
         if from_cinema == to_cinema:
             return 0
         return self._table.get((from_cinema, to_cinema)) or self._table.get((to_cinema, from_cinema))

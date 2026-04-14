@@ -4,7 +4,7 @@ from .base import BaseCommuteProvider
 
 
 class DefaultCommuteProvider(BaseCommuteProvider):
-    def get_commute_minutes(self, from_cinema: str, to_cinema: str) -> Optional[int]:
+    def get_commute_minutes(self, from_cinema: str, to_cinema: str, transport_mode: str = "transit") -> Optional[int]:
         if from_cinema == to_cinema:
             return 0
         return None

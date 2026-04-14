@@ -62,6 +62,11 @@ def solve_greedy(
         e.film_title for _, e in candidates
         if e.matched_film and e.matched_film.film_id not in covered
     ))
+    missed_p5 = list(dict.fromkeys(
+        e.film_title for _, e in candidates
+        if e.matched_film and e.matched_film.film_id not in covered
+        and e.priority == Priority.P5
+    ))
 
     total_score = sum(
         ss.priority.weight() for ss in scheduled
@@ -79,4 +84,5 @@ def solve_greedy(
         films_missed=missed,
         trade_off_notes="贪心算法，速度快但非全局最优",
         warnings=warnings,
+        films_missed_p5=missed_p5,
     )

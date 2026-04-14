@@ -92,8 +92,12 @@ def cmd_optimize(args):
     # 通勤提供者
     commute = _build_commute_provider(args)
 
-    # 筛选候选
-    candidates = filter_candidates(screenings, prefs.watchlist, prefs.availability)
+    # 筛选候选（commute_partial 时段需要通勤 provider 动态判断可达性）
+    candidates = filter_candidates(
+        screenings, prefs.watchlist, prefs.availability,
+        commute=commute,
+        commute_buffer_minutes=prefs.commute_buffer_minutes,
+    )
     print(f"🔍 候选场次: {len(candidates)} 个")
 
     if not candidates:
@@ -110,6 +114,16 @@ def cmd_optimize(args):
         prefs.min_gap_minutes,
     )
 
+    # 解析影院场次上限
+    cinema_max_count = None
+    if getattr(args, "cinema_max", None):
+        cinema_max_count = {}
+        for item in args.cinema_max:
+            name, cnt = item.rsplit(":", 1)
+            cinema_max_count[name.strip()] = int(cnt)
+        for name, cnt in cinema_max_count.items():
+            print(f"🎟️  影院限制: 含「{name}」的影院最多 {cnt} 场")
+
     # 生成方案
     use_ilp = args.solver != "greedy"
     if use_ilp:
@@ -124,6 +138,7 @@ def cmd_optimize(args):
                 buffer=prefs.commute_buffer_minutes,
                 n_plans=args.plans,
                 max_budget=prefs.max_budget,
+                cinema_max_count=cinema_max_count,
             )
         except ImportError:
             print("⚠️  PuLP 未安装，降级使用贪心算法")
@@ -138,6 +153,9 @@ def cmd_optimize(args):
             buffer=prefs.commute_buffer_minutes,
         )
         plans = [plan]
+
+    # 填充工作日出发地通勤信息
+    _fill_origin_commute(plans, prefs.availability, commute)
 
     print(f"✅ 生成 {len(plans)} 个方案\n")
 
@@ -165,6 +183,50 @@ def cmd_optimize(args):
             ics_file = output_dir / f"{plan.plan_id}.ics"
             export_ical(plan, ics_file)
             print(f"📅 iCal 导出: {ics_file}")
+
+
+def _fill_origin_commute(plans, availability, commute):
+    """为工作日 commute_partial 的每天首场填充出发地→影院通勤信息"""
+    from .models import CommuteDetail, DayStatus
+    MODES = ["transit", "driving", "bicycling", "walking"]
+
+    # 建立 date -> commute_partial slot 映射
+    commute_slots = {}
+    for slot in availability:
+        if slot.status == DayStatus.COMMUTE_PARTIAL and slot.depart_from:
+            commute_slots[slot.date] = slot
+
+    for plan in plans:
+        by_date = plan.by_date()
+        for d, items in by_date.items():
+            slot = commute_slots.get(d)
+            if not slot:
+                continue
+            first = items[0]
+            cinema = first.screening.cinema
+            origin = slot.depart_from
+            depart_time = slot.start
+            arrive_time = first.screening.start_time
+            gap = int((arrive_time - depart_time).total_seconds() / 60)
+
+            modes = getattr(slot, 'transport_modes', None) or MODES
+            mode_times = {}
+            for mode in modes:
+                t = commute.get_commute_minutes(origin, cinema, mode)
+                if t is not None:
+                    mode_times[mode] = t
+
+            best_mode = min(mode_times, key=mode_times.get) if mode_times else None
+            best_mins = mode_times[best_mode] if best_mode else None
+
+            first.commute_from_origin = CommuteDetail(
+                from_cinema=origin,
+                to_cinema=cinema,
+                gap_minutes=gap,
+                best_mode=best_mode,
+                best_minutes=best_mins,
+                mode_times=mode_times,
+            )
 
 
 def _build_commute_provider(args):
@@ -223,6 +285,10 @@ def main():
     p_opt.add_argument("--output", choices=["text", "markdown", "ical", "all"], default="all")
     p_opt.add_argument("--output-dir", default="output", metavar="DIR", help="输出目录")
     p_opt.add_argument("--solver", choices=["ilp", "greedy"], default="ilp")
+    p_opt.add_argument(
+        "--cinema-max", metavar="NAME:N", action="append",
+        help="限制某影院最多场次，如 '资料馆:5'（可多次使用）",
+    )
 
     args = parser.parse_args()
 

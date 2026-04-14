@@ -4,7 +4,7 @@ from datetime import date
 from typing import Optional
 import pulp
 from ..models import (
-    Priority, ScheduledScreening, SchedulePlan, Screening, WatchlistEntry
+    CommuteDetail, Priority, ScheduledScreening, SchedulePlan, Screening, WatchlistEntry
 )
 from ..commute.base import BaseCommuteProvider
 
@@ -27,6 +27,7 @@ def solve(
     budget_penalty: float = 0.0,
     forbidden_solutions: Optional[list[set[int]]] = None,
     max_budget: Optional[int] = None,
+    cinema_max_count: Optional[dict[str, int]] = None,
 ) -> Optional[SchedulePlan]:
     """
     求解一个排片方案。
@@ -85,7 +86,20 @@ def solve(
     if max_budget:
         prob += pulp.lpSum(x[i] * candidates[i][0].price for i in range(n)) <= max_budget
 
-    # 约束4: 禁止之前已有的解（多方案生成用）
+    # 约束4: 影院场次上限
+    if cinema_max_count:
+        cinema_to_indices: dict[str, list[int]] = {}
+        for i, (s, _) in enumerate(candidates):
+            cinema_to_indices.setdefault(s.cinema, []).append(i)
+        for cinema_keyword, max_cnt in cinema_max_count.items():
+            matching_indices = []
+            for cinema_name, indices in cinema_to_indices.items():
+                if cinema_keyword in cinema_name:
+                    matching_indices.extend(indices)
+            if matching_indices:
+                prob += pulp.lpSum(x[i] for i in matching_indices) <= max_cnt
+
+    # 约束5: 禁止之前已有的解（多方案生成用）
     if forbidden_solutions:
         for forbidden in forbidden_solutions:
             prob += pulp.lpSum(x[i] for i in forbidden) <= len(forbidden) - 1
@@ -115,6 +129,13 @@ def solve(
     ]
     missed = list(dict.fromkeys(missed))  # 去重保序
 
+    missed_p5 = list(dict.fromkeys(
+        c[1].film_title for c in candidates
+        if c[0].film.film_id not in covered_films
+        and c[1].matched_film is not None
+        and c[1].priority == Priority.P5
+    ))
+
     total_score = sum(
         e.priority.weight() * mults.get(e.priority.value, 1.0)
         for _, e in selected
@@ -135,6 +156,7 @@ def solve(
         films_missed=missed,
         trade_off_notes="",
         warnings=warnings,
+        films_missed_p5=missed_p5,
     )
 
 
@@ -151,21 +173,52 @@ def _build_scheduled(
     result = []
     prev_by_date: dict[date, Screening] = {}
 
+    MODES = ["transit", "driving", "bicycling", "walking"]
+
     for s, entry in selected_sorted:
         prev = prev_by_date.get(s.date)
         commute_mins = None
         warning = None
+        detail = None
 
         if prev:
-            gap = (s.start_time - prev.end_time).total_seconds() / 60
+            gap = int((s.start_time - prev.end_time).total_seconds() / 60)
             if prev.cinema != s.cinema:
-                commute_mins = commute.get_commute_minutes(prev.cinema, s.cinema)
+                # 查询所有交通方式
+                mode_times: dict[str, int] = {}
+                for mode in MODES:
+                    t = commute.get_commute_minutes(prev.cinema, s.cinema, mode)
+                    if t is not None:
+                        mode_times[mode] = t
+                if mode_times:
+                    best_mode = min(mode_times, key=mode_times.get)
+                    commute_mins = mode_times[best_mode]
+                else:
+                    best_mode = None
+                detail = CommuteDetail(
+                    from_cinema=prev.cinema,
+                    to_cinema=s.cinema,
+                    gap_minutes=gap,
+                    best_mode=best_mode,
+                    best_minutes=commute_mins,
+                    mode_times=mode_times,
+                )
                 _, warning = commute.is_feasible(
                     gap_minutes=gap,
                     from_cinema=prev.cinema,
                     to_cinema=s.cinema,
                     safe_gap=safe_gap,
                     buffer=buffer,
+                )
+            else:
+                # 同影院转场
+                detail = CommuteDetail(
+                    from_cinema=prev.cinema,
+                    to_cinema=s.cinema,
+                    gap_minutes=gap,
+                    best_mode=None,
+                    best_minutes=0,
+                    mode_times={},
                 )
 
         result.append(ScheduledScreening(
@@ -174,6 +227,7 @@ def _build_scheduled(
             is_p5_override=False,
             commute_from_prev_minutes=commute_mins,
             commute_warning=warning,
+            commute_detail=detail,
         ))
         prev_by_date[s.date] = s
 

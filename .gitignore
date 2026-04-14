@@ -6,3 +6,7 @@ dist/
 build/
 .DS_Store
 output/
+
+# YAML 配置文件（含个人片单和可用时间，不应提交）
+*.yaml
+!config.yaml.example

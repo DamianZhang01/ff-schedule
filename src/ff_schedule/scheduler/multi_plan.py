@@ -68,6 +68,7 @@ def generate_plans(
     n_plans: int = 5,
     max_budget: Optional[int] = None,
     min_gap: int = 15,
+    cinema_max_count: Optional[dict[str, int]] = None,
 ) -> list[SchedulePlan]:
     """生成多个差异化方案"""
     plans: list[SchedulePlan] = []
@@ -111,6 +112,7 @@ def generate_plans(
             buffer=buffer,
             forbidden_solutions=forbidden if forbidden else None,
             max_budget=max_budget,
+            cinema_max_count=cinema_max_count,
             **cfg,
         )
 

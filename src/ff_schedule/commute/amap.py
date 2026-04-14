@@ -15,6 +15,9 @@ from .base import BaseCommuteProvider
 
 GEOCODE_URL = "https://restapi.amap.com/v3/geocode/geo"
 TRANSIT_URL = "https://restapi.amap.com/v3/direction/transit/integrated"
+DRIVING_URL = "https://restapi.amap.com/v3/direction/driving"
+BICYCLING_URL = "https://restapi.amap.com/v4/direction/bicycling"
+WALKING_URL = "https://restapi.amap.com/v3/direction/walking"
 
 CACHE_FILE = Path(__file__).parent.parent.parent.parent.parent / ".amap_cache.json"
 
@@ -36,19 +39,31 @@ class AmapCommuteProvider(BaseCommuteProvider):
     # Public                                                               #
     # ------------------------------------------------------------------ #
 
-    def get_commute_minutes(self, from_cinema: str, to_cinema: str) -> Optional[int]:
+    def get_commute_minutes(self, from_cinema: str, to_cinema: str, transport_mode: str = "transit") -> Optional[int]:
         if from_cinema == to_cinema:
             return 0
-        cache_key = f"{from_cinema}||{to_cinema}"
+        cache_key = f"{from_cinema}||{to_cinema}||{transport_mode}"
         if cache_key in self._cache.get("commute", {}):
             return self._cache["commute"][cache_key]
+        # 兼容旧缓存（无 mode 后缀）
+        if transport_mode == "transit":
+            old_key = f"{from_cinema}||{to_cinema}"
+            if old_key in self._cache.get("commute", {}):
+                return self._cache["commute"][old_key]
 
         from_coord = self._geocode(from_cinema)
         to_coord = self._geocode(to_cinema)
         if not from_coord or not to_coord:
             return None
 
-        minutes = self._transit_time_peak(from_coord, to_coord)
+        dispatch = {
+            "transit": self._transit_time_peak,
+            "driving": self._driving_time,
+            "bicycling": self._bicycling_time,
+            "walking": self._walking_time,
+        }
+        query_fn = dispatch.get(transport_mode, self._transit_time_peak)
+        minutes = query_fn(from_coord, to_coord)
         if minutes is not None:
             self._cache.setdefault("commute", {})[cache_key] = minutes
             self._save_cache()
@@ -104,7 +119,66 @@ class AmapCommuteProvider(BaseCommuteProvider):
                     time_module.sleep(0.2)
                     return max(1, round(duration_sec / 60))
         except Exception as e:
-            print(f"⚠️  路径规划失败 [{origin} → {destination}]: {e}")
+            print(f"⚠️  公交路径规划失败 [{origin} → {destination}]: {e}")
+        return None
+
+    def _driving_time(self, origin: str, destination: str) -> Optional[int]:
+        """查询驾车时间（周五晚高峰）"""
+        try:
+            resp = requests.get(DRIVING_URL, params={
+                "key": self.api_key,
+                "origin": origin,
+                "destination": destination,
+                "strategy": 2,            # 距离最短（避免绕路）
+                "departure_time": PEAK_HOUR_TIMESTAMP,
+            }, timeout=10)
+            data = resp.json()
+            if data.get("status") == "1":
+                paths = data.get("route", {}).get("paths", [])
+                if paths:
+                    duration_sec = int(paths[0].get("duration", 0))
+                    time_module.sleep(0.2)
+                    return max(1, round(duration_sec / 60))
+        except Exception as e:
+            print(f"⚠️  驾车路径规划失败 [{origin} → {destination}]: {e}")
+        return None
+
+    def _bicycling_time(self, origin: str, destination: str) -> Optional[int]:
+        """查询骑行时间"""
+        try:
+            resp = requests.get(BICYCLING_URL, params={
+                "key": self.api_key,
+                "origin": origin,
+                "destination": destination,
+            }, timeout=10)
+            data = resp.json()
+            if str(data.get("errcode", 0)) == "0":
+                paths = data.get("data", {}).get("paths", [])
+                if paths:
+                    duration_sec = int(paths[0].get("duration", 0))
+                    time_module.sleep(0.2)
+                    return max(1, round(duration_sec / 60))
+        except Exception as e:
+            print(f"⚠️  骑行路径规划失败 [{origin} → {destination}]: {e}")
+        return None
+
+    def _walking_time(self, origin: str, destination: str) -> Optional[int]:
+        """查询步行时间"""
+        try:
+            resp = requests.get(WALKING_URL, params={
+                "key": self.api_key,
+                "origin": origin,
+                "destination": destination,
+            }, timeout=10)
+            data = resp.json()
+            if data.get("status") == "1":
+                paths = data.get("route", {}).get("paths", [])
+                if paths:
+                    duration_sec = int(paths[0].get("duration", 0))
+                    time_module.sleep(0.2)
+                    return max(1, round(duration_sec / 60))
+        except Exception as e:
+            print(f"⚠️  步行路径规划失败 [{origin} → {destination}]: {e}")
         return None
 
     def _load_cache(self) -> dict:

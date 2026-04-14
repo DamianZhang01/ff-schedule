@@ -1,7 +1,7 @@
 """核心数据模型"""
 from __future__ import annotations
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from enum import IntEnum
 from typing import Optional
 
@@ -90,8 +90,34 @@ class WatchlistEntry:
 class DayStatus:
     AVAILABLE = "available"
     PARTIAL = "partial"
+    COMMUTE_PARTIAL = "commute_partial"  # 通勤动态计算可用时间
     UNAVAILABLE_UNLESS_P5 = "unavailable_unless_p5"
     UNAVAILABLE = "unavailable"
+
+
+class TransportMode:
+    TRANSIT = "transit"      # 公交地铁（默认）
+    DRIVING = "driving"      # 打车/驾车
+    BICYCLING = "bicycling"  # 骑行
+    WALKING = "walking"      # 步行
+
+    _ALIASES = {
+        "transit": "transit", "公交": "transit", "地铁": "transit", "公交地铁": "transit",
+        "driving": "driving", "打车": "driving", "驾车": "driving",
+        "bicycling": "bicycling", "骑行": "bicycling", "自行车": "bicycling",
+        "walking": "walking", "步行": "walking",
+    }
+
+    @staticmethod
+    def parse_modes(v) -> "list[str]":
+        """解析 transport_modes 配置，支持字符串或列表，支持中文别名"""
+        if isinstance(v, str):
+            v = [v]
+        if not v:
+            return ["transit"]
+        return list(dict.fromkeys(
+            TransportMode._ALIASES.get(str(m).strip().lower(), "transit") for m in v
+        ))
 
 
 @dataclass
@@ -101,6 +127,9 @@ class TimeSlot:
     end: datetime
     status: str           # DayStatus 常量
     override_for_p5: bool = False  # True = 本来不可用，P5 可突破
+    depart_from: Optional[str] = None   # 出发地名称/地址（commute_partial 用）
+    depart_time: Optional[time] = None  # 最早出发时间（commute_partial 用）
+    transport_modes: list[str] = field(default_factory=lambda: ["transit"])
 
 
 @dataclass
@@ -115,12 +144,25 @@ class UserPreferences:
 
 
 @dataclass
+class CommuteDetail:
+    """转场通勤详情"""
+    from_cinema: str
+    to_cinema: str
+    gap_minutes: int                     # 散场到开场的间隔
+    best_mode: Optional[str] = None      # 最快交通方式
+    best_minutes: Optional[int] = None   # 最快通勤时间
+    mode_times: dict[str, int] = field(default_factory=dict)  # {mode: minutes}
+
+
+@dataclass
 class ScheduledScreening:
     screening: Screening
     priority: Priority
     is_p5_override: bool = False
     commute_from_prev_minutes: Optional[int] = None
     commute_warning: Optional[str] = None
+    commute_detail: Optional[CommuteDetail] = None
+    commute_from_origin: Optional[CommuteDetail] = None  # 出发地→影院（工作日首场）
 
 
 @dataclass
@@ -134,6 +176,7 @@ class SchedulePlan:
     films_missed: list[str]
     trade_off_notes: str
     warnings: list[str]
+    films_missed_p5: list[str] = field(default_factory=list)
 
     @property
     def total_cost(self) -> int:
